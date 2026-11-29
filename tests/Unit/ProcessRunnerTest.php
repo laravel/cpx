@@ -178,3 +178,73 @@ test('it keeps the parent stdio streams usable across sequential runs', function
     expect((new ProcessRunner)->run([PHP_BINARY, $binary]))->toBe(11)
         ->and((new ProcessRunner)->run([PHP_BINARY, $binary]))->toBe(11);
 });
+
+test('it builds a windows command line with literal arguments', function () {
+    $method = new ReflectionMethod(ProcessRunner::class, 'buildCommandLine');
+    $method->setAccessible(true);
+
+    $commandLine = $method->invoke(new ProcessRunner, [
+        'C:\\Program Files\\php\\php.exe',
+        'two words',
+        'semi;colon',
+        'pipe|value',
+    ]);
+
+    expect($commandLine)->toBe('"C:\\Program Files\\php\\php.exe" "two words" semi;colon pipe|value');
+});
+
+test('it inherits the console for interactive children without tty support', function () {
+    ProcessRunner::clearFakeInput();
+    Interactivity::fake(true);
+
+    $directory = $this->temporaryDirectory('cpx-process');
+    $binary = "{$directory}/argv";
+    $logFile = "{$directory}/argv.json";
+
+    writeExecutable($binary, argvLoggingBinary($logFile, 7));
+
+    expect((new ProcessRunner)->run([PHP_BINARY, $binary, 'two words', '$(touch injected)']))->toBe(7)
+        ->and(json_decode((string) file_get_contents($logFile), true))->toBe([
+            'two words',
+            '$(touch injected)',
+        ])
+        ->and(file_exists("{$directory}/injected"))->toBeFalse();
+})->onlyOnWindows();
+
+test('it merges custom variables over the inherited environment', function () {
+    putenv('CPX_TEST_KEPT=kept');
+
+    try {
+        $method = new ReflectionMethod(ProcessRunner::class, 'inheritEnvironment');
+
+        $merged = $method->invoke(new ProcessRunner, ['CPX_TEST_ADDED' => 'added', 'CPX_TEST_KEPT' => false]);
+
+        expect($merged)->toBeArray()
+            ->and($merged['CPX_TEST_ADDED'])->toBe('added')
+            ->and($merged)->not->toHaveKey('CPX_TEST_KEPT');
+
+        $path = getenv('PATH');
+
+        if (is_string($path)) {
+            $found = null;
+
+            foreach ($merged as $name => $value) {
+                if (strtolower((string) $name) === 'path') {
+                    $found = $value;
+
+                    break;
+                }
+            }
+
+            expect($found)->toBe($path);
+        }
+    } finally {
+        putenv('CPX_TEST_KEPT');
+    }
+});
+
+test('it inherits the whole environment when no variables are given', function () {
+    $method = new ReflectionMethod(ProcessRunner::class, 'inheritEnvironment');
+
+    expect($method->invoke(new ProcessRunner, []))->toBeNull();
+});
