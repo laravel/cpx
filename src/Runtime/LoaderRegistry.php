@@ -12,6 +12,7 @@ class LoaderRegistry
         return [
             new LaravelLoader,
             new SymfonyLoader,
+            new CakeLoader,
             new GenericLoader,
         ];
     }
