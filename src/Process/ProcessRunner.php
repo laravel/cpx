@@ -111,6 +111,10 @@ class ProcessRunner
                 return new ProcessResult($process->run(), '');
             }
 
+            if (! $captureOutput && self::$fakeInput === null && self::shouldInheritConsole()) {
+                return new ProcessResult($this->runWithInheritedConsole($command, $env, $cwd), '');
+            }
+
             $process->setInput(self::$fakeInput ?? STDIN);
             $output = '';
             $exitCode = $process->run(function (string $type, string $buffer) use (&$output, $captureOutput): void {
@@ -125,6 +129,97 @@ class ProcessRunner
         } catch (ExceptionInterface) {
             return new ProcessResult(self::COULD_NOT_EXECUTE, '');
         }
+    }
+
+    /**
+     * Whether the child should inherit the console instead of piping stdio.
+     *
+     * Symfony Process has no TTY support on Windows, so the piped fallback
+     * pumps console STDIN with blocking reads and child output stalls until
+     * the user presses Enter. Inheriting php://stdio handles avoids the pump.
+     */
+    private static function shouldInheritConsole(): bool
+    {
+        return PHP_OS_FAMILY === 'Windows'
+            && Interactivity::isInteractive()
+            && ! Process::isTtySupported();
+    }
+
+    /**
+     * @param  list<string>  $command
+     * @param  array<string, string|false>  $env
+     */
+    private function runWithInheritedConsole(array $command, array $env, ?string $cwd): int
+    {
+        $descriptors = [
+            0 => ['file', 'php://stdin', 'r'],
+            1 => ['file', 'php://stdout', 'w'],
+            2 => ['file', 'php://stderr', 'w'],
+        ];
+
+        $process = proc_open($this->buildCommandLine($command), $descriptors, $pipes, $cwd, $this->inheritEnvironment($env));
+
+        if (! is_resource($process)) {
+            return self::COULD_NOT_EXECUTE;
+        }
+
+        return proc_close($process);
+    }
+
+    /**
+     * Merge custom variables over the current environment.
+     *
+     * Unlike Symfony Process, proc_open() replaces the whole environment
+     * instead of merging: passing the given variables through would leave
+     * the child without TEMP/SystemRoot/PATH. A false value removes the
+     * variable, mirroring Symfony's behavior.
+     *
+     * @param  array<string, string|false>  $env
+     * @return array<string, string>|null
+     */
+    private function inheritEnvironment(array $env): ?array
+    {
+        if ($env === []) {
+            return null;
+        }
+
+        $merged = getenv();
+
+        foreach ($env as $name => $value) {
+            if ($value === false) {
+                unset($merged[$name]);
+
+                continue;
+            }
+
+            $merged[$name] = (string) $value;
+        }
+
+        return $merged;
+    }
+
+    /**
+     * @param  list<string>  $command
+     */
+    private function buildCommandLine(array $command): string
+    {
+        return implode(' ', array_map($this->escapeWindowsArgument(...), $command));
+    }
+
+    private function escapeWindowsArgument(string $argument): string
+    {
+        if ($argument === '') {
+            return '""';
+        }
+
+        $escaped = preg_replace('/(\\\\*)"/', '$1$1\\"', $argument) ?? $argument;
+        $escaped = preg_replace('/(\\\\+)$/', '$1$1', $escaped) ?? $escaped;
+
+        if (preg_match('/[\s"]/', $escaped) === 1) {
+            return '"'.$escaped.'"';
+        }
+
+        return $escaped;
     }
 
     private function isMissingExecutable(?string $command): bool
