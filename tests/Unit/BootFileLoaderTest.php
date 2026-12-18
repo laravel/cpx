@@ -71,4 +71,5 @@ test('it rejects keys that are not valid variable names', function (array $varia
     'dash' => [['my-app' => 1], 'my-app'],
     'leading digit' => [['1app' => 1], '1app'],
     'this' => [['this' => 1], 'this'],
+    'trailing newline' => [["app\n" => 1], "app\n"],
 ]);

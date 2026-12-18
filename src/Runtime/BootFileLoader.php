@@ -33,7 +33,7 @@ class BootFileLoader implements ProjectBooter
         }
 
         foreach (array_keys($variables) as $name) {
-            if (! is_string($name) || preg_match('/^[a-zA-Z_\x80-\xff][a-zA-Z0-9_\x80-\xff]*$/', $name) !== 1 || $name === 'this') {
+            if (! is_string($name) || preg_match('/^[a-zA-Z_\x80-\xff][a-zA-Z0-9_\x80-\xff]*$/D', $name) !== 1 || $name === 'this') {
                 throw new RuntimeException(sprintf('%s returned [%s], which is not a valid variable name.', $path, $name));
             }
         }
