@@ -157,7 +157,8 @@ class ProcessRunner
             2 => ['file', 'php://stderr', 'w'],
         ];
 
-        $process = proc_open($this->buildCommandLine($command), $descriptors, $pipes, $cwd, $this->inheritEnvironment($env));
+        // The array form bypasses cmd.exe and escapes each argument, including cmd metacharacters for .bat/.cmd targets.
+        $process = @proc_open($command, $descriptors, $pipes, $cwd, $this->inheritEnvironment($env));
 
         if (! is_resource($process)) {
             return self::COULD_NOT_EXECUTE;
@@ -196,30 +197,6 @@ class ProcessRunner
         }
 
         return $merged;
-    }
-
-    /**
-     * @param  list<string>  $command
-     */
-    private function buildCommandLine(array $command): string
-    {
-        return implode(' ', array_map($this->escapeWindowsArgument(...), $command));
-    }
-
-    private function escapeWindowsArgument(string $argument): string
-    {
-        if ($argument === '') {
-            return '""';
-        }
-
-        $escaped = preg_replace('/(\\\\*)"/', '$1$1\\"', $argument) ?? $argument;
-        $escaped = preg_replace('/(\\\\+)$/', '$1$1', $escaped) ?? $escaped;
-
-        if (preg_match('/[\s"]/', $escaped) === 1) {
-            return '"'.$escaped.'"';
-        }
-
-        return $escaped;
     }
 
     private function isMissingExecutable(?string $command): bool

@@ -179,20 +179,6 @@ test('it keeps the parent stdio streams usable across sequential runs', function
         ->and((new ProcessRunner)->run([PHP_BINARY, $binary]))->toBe(11);
 });
 
-test('it builds a windows command line with literal arguments', function () {
-    $method = new ReflectionMethod(ProcessRunner::class, 'buildCommandLine');
-    $method->setAccessible(true);
-
-    $commandLine = $method->invoke(new ProcessRunner, [
-        'C:\\Program Files\\php\\php.exe',
-        'two words',
-        'semi;colon',
-        'pipe|value',
-    ]);
-
-    expect($commandLine)->toBe('"C:\\Program Files\\php\\php.exe" "two words" semi;colon pipe|value');
-});
-
 test('it inherits the console for interactive children without tty support', function () {
     ProcessRunner::clearFakeInput();
     Interactivity::fake(true);
@@ -203,11 +189,10 @@ test('it inherits the console for interactive children without tty support', fun
 
     writeExecutable($binary, argvLoggingBinary($logFile, 7));
 
-    expect((new ProcessRunner)->run([PHP_BINARY, $binary, 'two words', '$(touch injected)']))->toBe(7)
-        ->and(json_decode((string) file_get_contents($logFile), true))->toBe([
-            'two words',
-            '$(touch injected)',
-        ])
+    $arguments = ['two words', 'a&echo injected>injected', 'pipe|value', '%PATH%', '"quoted"', 'trailing\\'];
+
+    expect((new ProcessRunner)->run([PHP_BINARY, $binary, ...$arguments], cwd: $directory))->toBe(7)
+        ->and(json_decode((string) file_get_contents($logFile), true))->toBe($arguments)
         ->and(file_exists("{$directory}/injected"))->toBeFalse();
 })->onlyOnWindows();
 
