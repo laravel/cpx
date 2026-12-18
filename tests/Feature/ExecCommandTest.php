@@ -147,6 +147,37 @@ test('exec exposes loader variables as real globals', function () {
         ->and(file_get_contents($marker))->toBe('global-app');
 });
 
+test('exec exposes variables from the project boot file', function () {
+    $directory = $this->temporaryDirectory('cpx-exec');
+    $this->useWorkingDirectory($directory);
+    $marker = "{$directory}/marker.txt";
+
+    laravelSpyProject($directory);
+    mkdir("{$directory}/.cpx", 0755, true);
+    file_put_contents("{$directory}/.cpx/boot.php", '<?php $local = "leaked"; return ["greeting" => "from-boot-file"];');
+
+    [$status] = runCpxCommand(['exec', '-r', 'file_put_contents('.var_export($marker, true).', $greeting.":".(isset($local) || isset($app) ? "leaked" : "clean"));']);
+
+    expect($status)->toBe(0)
+        ->and(file_get_contents($marker))->toBe('from-boot-file:clean');
+});
+
+test('exec skips the project boot file with --no-boot', function () {
+    $directory = $this->temporaryDirectory('cpx-exec');
+    $this->useWorkingDirectory($directory);
+    $marker = "{$directory}/boot-marker.txt";
+
+    mkdir("{$directory}/vendor", 0755, true);
+    mkdir("{$directory}/.cpx", 0755, true);
+    file_put_contents("{$directory}/vendor/autoload.php", '<?php');
+    file_put_contents("{$directory}/.cpx/boot.php", '<?php file_put_contents('.var_export($marker, true).', "booted");');
+
+    [$status] = runCpxCommand(['exec', '--no-boot', '-r', 'clearstatcache();']);
+
+    expect($status)->toBe(0)
+        ->and(file_exists($marker))->toBeFalse();
+});
+
 test('exec rejects the removed --load-laravel-bootstrap flag', function () {
     $directory = $this->temporaryDirectory('cpx-exec');
     $this->useWorkingDirectory($directory);

@@ -9,7 +9,7 @@ class PhpExecutionHelper
     public static ClassAliasAutoloader $classAliasAutoloader;
 
     /**
-     * @return array<string, object> the variables to expose to user code
+     * @return array<string, mixed> the variables to expose to user code
      */
     public static function prepare(Context $context): array
     {
