@@ -196,43 +196,33 @@ test('it inherits the console for interactive children without tty support', fun
         ->and(file_exists("{$directory}/injected"))->toBeFalse();
 })->onlyOnWindows();
 
-test('it merges custom variables over the inherited environment', function () {
-    putenv('CPX_TEST_KEPT=kept');
+test('it merges custom variables over the inherited environment for console children', function () {
+    ProcessRunner::clearFakeInput();
+    Interactivity::fake(true);
+    putenv('CPX_TEST_REMOVED=present');
+
+    $directory = $this->temporaryDirectory('cpx-process');
+    $binary = "{$directory}/env-probe";
+    $logFile = "{$directory}/env.json";
+
+    writeExecutable($binary, "#!/usr/bin/env php\n<?php file_put_contents(".var_export($logFile, true).", json_encode([
+        'added' => getenv('CPX_TEST_ADDED'),
+        'removed' => getenv('CPX_TEST_REMOVED'),
+        'path' => getenv('PATH'),
+    ]));\n");
 
     try {
-        $method = new ReflectionMethod(ProcessRunner::class, 'inheritEnvironment');
-
-        $merged = $method->invoke(new ProcessRunner, ['CPX_TEST_ADDED' => 'added', 'CPX_TEST_KEPT' => false]);
-
-        expect($merged)->toBeArray()
-            ->and($merged['CPX_TEST_ADDED'])->toBe('added')
-            ->and($merged)->not->toHaveKey('CPX_TEST_KEPT');
-
-        $path = getenv('PATH');
-
-        if (is_string($path)) {
-            $found = null;
-
-            foreach ($merged as $name => $value) {
-                if (strtolower((string) $name) === 'path') {
-                    $found = $value;
-
-                    break;
-                }
-            }
-
-            expect($found)->toBe($path);
-        }
+        expect((new ProcessRunner)->run([PHP_BINARY, $binary], ['CPX_TEST_ADDED' => 'added', 'CPX_TEST_REMOVED' => false]))->toBe(0);
     } finally {
-        putenv('CPX_TEST_KEPT');
+        putenv('CPX_TEST_REMOVED');
     }
-});
 
-test('it inherits the whole environment when no variables are given', function () {
-    $method = new ReflectionMethod(ProcessRunner::class, 'inheritEnvironment');
-
-    expect($method->invoke(new ProcessRunner, []))->toBeNull();
-});
+    expect(json_decode((string) file_get_contents($logFile), true))->toBe([
+        'added' => 'added',
+        'removed' => false,
+        'path' => getenv('PATH'),
+    ]);
+})->onlyOnWindows();
 
 test('it leaves the parent stdin blocking after forwarding it to the child', function () {
     ProcessRunner::clearFakeInput();
