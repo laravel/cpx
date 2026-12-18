@@ -179,6 +179,51 @@ test('it keeps the parent stdio streams usable across sequential runs', function
         ->and((new ProcessRunner)->run([PHP_BINARY, $binary]))->toBe(11);
 });
 
+test('it inherits the console for interactive children without tty support', function () {
+    ProcessRunner::clearFakeInput();
+    Interactivity::fake(true);
+
+    $directory = $this->temporaryDirectory('cpx-process');
+    $binary = "{$directory}/argv";
+    $logFile = "{$directory}/argv.json";
+
+    writeExecutable($binary, argvLoggingBinary($logFile, 7));
+
+    $arguments = ['two words', 'a&echo injected>injected', 'pipe|value', '%PATH%', '"quoted"', 'trailing\\'];
+
+    expect((new ProcessRunner)->run([PHP_BINARY, $binary, ...$arguments], cwd: $directory))->toBe(7)
+        ->and(json_decode((string) file_get_contents($logFile), true))->toBe($arguments)
+        ->and(file_exists("{$directory}/injected"))->toBeFalse();
+})->onlyOnWindows();
+
+test('it merges custom variables over the inherited environment for console children', function () {
+    ProcessRunner::clearFakeInput();
+    Interactivity::fake(true);
+    putenv('CPX_TEST_REMOVED=present');
+
+    $directory = $this->temporaryDirectory('cpx-process');
+    $binary = "{$directory}/env-probe";
+    $logFile = "{$directory}/env.json";
+
+    writeExecutable($binary, "#!/usr/bin/env php\n<?php file_put_contents(".var_export($logFile, true).", json_encode([
+        'added' => getenv('CPX_TEST_ADDED'),
+        'removed' => getenv('CPX_TEST_REMOVED'),
+        'path' => getenv('PATH'),
+    ]));\n");
+
+    try {
+        expect((new ProcessRunner)->run([PHP_BINARY, $binary], ['CPX_TEST_ADDED' => 'added', 'CPX_TEST_REMOVED' => false]))->toBe(0);
+    } finally {
+        putenv('CPX_TEST_REMOVED');
+    }
+
+    expect(json_decode((string) file_get_contents($logFile), true))->toBe([
+        'added' => 'added',
+        'removed' => false,
+        'path' => getenv('PATH'),
+    ]);
+})->onlyOnWindows();
+
 test('it leaves the parent stdin blocking after forwarding it to the child', function () {
     ProcessRunner::clearFakeInput();
     Interactivity::fake(false);

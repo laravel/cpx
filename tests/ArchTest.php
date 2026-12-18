@@ -40,7 +40,9 @@ test('the app does not call proc_open directly', function () {
     // CpxRequire runs inside the dependency-free child, where ProcessRunner is unavailable by design.
     // ExecCommandTest closes a raw stdout pipe mid-stream to prove ProcessRunner reports failed writes.
     // ChildScriptTest captures a raw child's stdout to prove the child-runtime autoloader declines unknown classes.
+    // ProcessRunner inherits the console via proc_open on Windows, where Symfony TTY support is unavailable.
     $offenders = sourceFilesContaining('proc_open', except: [
+        'src/Process/ProcessRunner.php',
         'src/Runtime/CpxRequire.php',
         'tests/Feature/ExecCommandTest.php',
         'tests/Unit/ChildScriptTest.php',
