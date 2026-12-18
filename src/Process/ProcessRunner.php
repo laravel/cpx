@@ -117,13 +117,24 @@ class ProcessRunner
 
             $process->setInput(self::$fakeInput ?? STDIN);
             $output = '';
-            $exitCode = $process->run(function (string $type, string $buffer) use (&$output, $captureOutput): void {
-                if ($captureOutput) {
-                    $output .= $buffer;
-                }
 
-                $this->writeOutput($type, $buffer);
-            });
+            // Symfony Process switches an input stream to non-blocking and never switches it back, which turns
+            // the next read of our own STDIN (a prompt, or a paratest worker waiting for its next test) into EOF.
+            $stdinBlocked = self::$fakeInput === null ? stream_get_meta_data(STDIN)['blocked'] : null;
+
+            try {
+                $exitCode = $process->run(function (string $type, string $buffer) use (&$output, $captureOutput): void {
+                    if ($captureOutput) {
+                        $output .= $buffer;
+                    }
+
+                    $this->writeOutput($type, $buffer);
+                });
+            } finally {
+                if ($stdinBlocked !== null) {
+                    stream_set_blocking(STDIN, $stdinBlocked);
+                }
+            }
 
             return new ProcessResult($exitCode, $output);
         } catch (ExceptionInterface) {
