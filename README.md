@@ -133,10 +133,29 @@ When using these commands, you get the following benefits:
 
 - **Automatic Autoloaders** - When running a PHP file, it will automatically detect and use Composer's autoloader if it exists in the current or a parent directory
 - **Class Aliasing** - If a class is used in the file but the namespace isn't imported, cpx will try to find an appropriate one to alias.
-- **Framework Bootstrapping** - In a Laravel project, cpx fully boots the application (config, facades, and `.env` all work, with `$app` in scope). In a Symfony project, it boots the kernel and exposes `$kernel` and `$container`. Pass `--no-boot` to skip the framework boot.
+- **Framework Bootstrapping** - In a Laravel project, cpx fully boots the application (config, facades, and `.env` all work, with `$app` in scope). In a Symfony project, it boots the kernel and exposes `$kernel` and `$container`. For any other setup, see [Custom boot file](#custom-boot-file). Pass `--no-boot` to skip the framework boot.
 - **The right REPL** - In a Laravel project with `laravel/tinker` installed, `cpx tinker` runs your project's own `php artisan tinker` (extra arguments like `--execute` are forwarded). Everywhere else it opens a PsySH shell with your project booted.
 - **Process isolation** - Your code runs in its own PHP process, so it never collides with cpx's bundled dependencies, and `exit()` codes pass through.
 - **cpx_require()** - You can use the function like `cpx_require('vendor/package')` in the executed script and those packages will be autoloaded into the file. The function is also available inside `cpx tinker`, including when it proxies to your project's own `artisan tinker`.
+
+#### Custom boot file
+
+To control how cpx boots your project, add a `.cpx/boot.php` file to the project root. cpx runs it in place of its built-in framework detection, and every variable in the array it returns becomes a variable in your code. For example, in a CakePHP app:
+
+```php
+<?php
+
+$app = new App\Application(__DIR__.'/../config');
+$app->bootstrap();
+$app->pluginBootstrap();
+
+return [
+    'app' => $app,
+    'container' => $app->getContainer(),
+];
+```
+
+The file runs after Composer's autoloader, so your project's classes are available. It can also return nothing if it only needs to run setup code. A project with a boot file always uses the bundled PsySH shell for `cpx tinker`, even in Laravel.
 
 ### cpx help
 

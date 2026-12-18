@@ -1,10 +1,24 @@
 <?php
 
+use Cpx\Runtime\BootFileLoader;
 use Cpx\Runtime\Context;
 use Cpx\Runtime\GenericLoader;
 use Cpx\Runtime\LaravelLoader;
 use Cpx\Runtime\LoaderRegistry;
 use Cpx\Runtime\SymfonyLoader;
+
+test('a project boot file takes precedence over framework detection', function () {
+    $root = $this->temporaryDirectory('cpx-boot-file');
+    file_put_contents("{$root}/composer.json", json_encode([
+        'require' => ['laravel/framework' => '^12.0'],
+    ], JSON_THROW_ON_ERROR));
+    mkdir("{$root}/.cpx", 0755, true);
+    file_put_contents("{$root}/.cpx/boot.php", '<?php');
+
+    $loader = LoaderRegistry::resolve(new Context($root, $root));
+
+    expect($loader)->toBeInstanceOf(BootFileLoader::class);
+});
 
 test('laravel projects resolve to the laravel loader via composer.json', function () {
     $root = $this->temporaryDirectory('cpx-laravel');

@@ -11,7 +11,7 @@ interface ProjectBooter
     /**
      * Boot the project and return the variables to expose to user code.
      *
-     * @return array<string, object>
+     * @return array<string, mixed>
      */
     public function boot(Context $context): array;
 }

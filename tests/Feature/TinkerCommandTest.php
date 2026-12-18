@@ -153,6 +153,27 @@ test('tinker falls back to the bundled psysh outside laravel projects', function
         ->and($environments[0]['CPX_EXEC_BOOT'])->toBe('1');
 });
 
+test('tinker uses the bundled psysh when a laravel project has a boot file', function () {
+    $this->useIsolatedComposerHome();
+    prepareCachedPackage('psy/psysh', ['psysh']);
+
+    $root = $this->temporaryDirectory('cpx-tinker');
+    laravelTinkerProject($root, "{$root}/artisan.json");
+    mkdir("{$root}/.cpx", 0755, true);
+    file_put_contents("{$root}/.cpx/boot.php", '<?php');
+    $this->useWorkingDirectory($root);
+
+    $commands = [];
+    $environments = [];
+    fakeProcessRunner($commands, $environments);
+
+    [$status] = runCpxCommand(['tinker']);
+
+    expect($status)->toBe(0)
+        ->and($commands)->toHaveCount(1)
+        ->and($commands[0])->toBe([PHP_BINARY, ChildScript::path('tinker-runner.php')]);
+});
+
 test('tinker falls back to the bundled psysh when laravel/tinker is missing', function () {
     $this->useIsolatedComposerHome();
     prepareCachedPackage('psy/psysh', ['psysh']);
