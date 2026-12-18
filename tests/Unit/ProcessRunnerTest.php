@@ -178,3 +178,17 @@ test('it keeps the parent stdio streams usable across sequential runs', function
     expect((new ProcessRunner)->run([PHP_BINARY, $binary]))->toBe(11)
         ->and((new ProcessRunner)->run([PHP_BINARY, $binary]))->toBe(11);
 });
+
+test('it leaves the parent stdin blocking after forwarding it to the child', function () {
+    ProcessRunner::clearFakeInput();
+    Interactivity::fake(false);
+
+    $directory = $this->temporaryDirectory('cpx-process');
+    $binary = "{$directory}/exit-code";
+
+    writeExecutable($binary, noopBinary(0));
+
+    expect(stream_get_meta_data(STDIN)['blocked'])->toBeTrue()
+        ->and((new ProcessRunner)->run([PHP_BINARY, $binary]))->toBe(0)
+        ->and(stream_get_meta_data(STDIN)['blocked'])->toBeTrue();
+});
